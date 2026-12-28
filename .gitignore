@@ -1,0 +1,9 @@
+node_modules/
+.research/
+.next/
+.vercel/
+out/
+.env*
+!.env.example
+.env.local
+npm-debug.log*
