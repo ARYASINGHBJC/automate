@@ -53,7 +53,7 @@ Without Supabase configured, browser storage is local to the current device. Cro
 
 ## Deploy to Vercel
 
-Import this GitHub repository in Vercel. The framework is detected as Next.js; use the default build command (`npm run build`) and output settings. Add the optional AI environment variables before deploying to enable AI tailoring.
+Import this GitHub repository in Vercel. The framework is Next.js, with `npm run build` and `.next` configured as the output directory in `vercel.json`. Do not set the output directory to `public`; that folder is only for static assets. Add the optional AI environment variables before deploying to enable AI tailoring.
 
 
 ## Manual discovery
