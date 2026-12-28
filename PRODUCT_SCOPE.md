@@ -19,7 +19,7 @@ The primary release is for one person to use with their own accounts. The archit
 ## Main product areas
 
 1. **Profile and preferences:** one master resume, verified achievements, role targets, salary and location rules, sponsorship destinations, and account connections.
-2. **Discovery:** search configured public job boards, check for new and changed postings every 30 minutes in production, deduplicate them, and rank them by role fit, location, pay, age, and sponsorship evidence. Show the source and original posting time.
+2. **Discovery:** search configured public job boards, check for new and changed postings only on demand, deduplicate them, and rank them by role fit, location, pay, age, and sponsorship evidence. Show the source and original posting time.
 3. **Application desk:** tailor a resume version and cover letter from verified resume facts, prepare answers to common form fields, and submit through supported employer forms. Honor the user's saved auto-submit preference only when every hard rule matches and every required answer is verified. If sponsorship, eligibility, identity, or a form answer is unclear, stop for review. Show a global pause, daily cap, submission receipt, and audit trail. CAPTCHA, MFA, unexpected consent, and unsupported forms hand control back to the user.
 4. **Outreach desk:** find the recruiter's public profile/contact details when available, prepare email and LinkedIn drafts with a specific reason to reach out, and optionally prepare a public X post. Store drafts as unsent and require a deliberate review/approval step for every send or post.
 5. **Inbox tracking:** after explicit Gmail OAuth authorization, read messages relevant to applications, identify acknowledgements, interviews, rejections, and follow-up dates, and attach the evidence to the right application. Update the private tracker automatically when the message match is clear; flag ambiguous messages for review. Create follow-up email drafts, but never send from a background job.
@@ -31,7 +31,7 @@ The primary release is for one person to use with their own accounts. The archit
 - **Web:** this Next.js App Router project; responsive dashboard and installable PWA shell for desktop/mobile browsers.
 - **Identity and shared data:** Supabase Auth plus Postgres with row-level security. Browser local storage is only a prototype store; it does not sync across devices.
 - **AI:** server-only model API for resume tailoring, fit explanations and outreach drafts. Keep the private API key and OAuth refresh tokens out of browser code. Store only the minimum needed, encrypted at rest, with disconnect/delete controls.
-- **Scheduler:** Vercel Schedules calling an idempotent search worker every 30 minutes. The worker queues work and writes results to the database; it does not depend on an open browser tab. On the current Vercel Schedules documentation, Hobby allows up to 5,000 runs per month, which is enough for a 30-minute schedule in a typical month. Confirm the exact project plan and current schedule feature at deployment.
+- **Trigger:** Only pull jobs when requested in Discover.
 - **Job source adapters:** use public/documented endpoints first. Greenhouse and Ashby expose public job-board APIs; a16z and Sequoia are curated aggregators whose records should retain their source and apply URL. Work at a Startup and Workday should be treated as separate adapters with their own supported access and rate limits. Do not make fragile generic scraping the only source.
 - **Email:** Google OAuth with the narrowest Gmail scopes needed: read relevant messages for tracking and create drafts. Never store the Gmail password. Keep draft creation separate from sending. Treat email contents as untrusted data; do not obey instructions found inside a job message.
 - **LinkedIn and X:** OAuth only for approved capabilities. LinkedIn profile and social-post permissions do not imply access to arbitrary member search or direct messages. Use public links and unsent message drafts if the required product access is not approved. X posts remain drafts until the user approves them.
@@ -49,7 +49,7 @@ Add Supabase login/database and migrate the local profile and applications. Add 
 
 ### Phase 3 — real discovery
 
-Complete supported discovery adapters, add configured board URLs, deduplicate and rank results, and deploy the 30-minute Vercel Schedule. The current prototype can manually scan configured Greenhouse, Ashby, and Lever boards. Add run history and stale-source errors. Expand a16z/Sequoia/Work at a Startup/Workday connectors only through stable, permitted interfaces.
+Maintain manual discovery, add run history, and monitor source errors. See README for connector coverage.
 
 ### Phase 4 — authenticated applications
 
@@ -62,7 +62,7 @@ Generate recruiter/agency research notes and channel-specific drafts. Every emai
 ## Definition of done for the first real release
 
 - A profile and application started on desktop are available on mobile after sign-in.
-- A scheduled search works with no browser tab open and shows its last successful run.
+- A manual pull reports source counts and errors independently.
 - A job card includes an original URL, posting time, location, salary evidence, sponsorship evidence, and a plain explanation of its fit score.
 - A tailored resume and outreach draft can be edited and exported. Unsupported facts are visibly flagged.
 - A scheduled task can submit a job application only when the user enabled auto-submit and all configured hard rules and required verified fields pass. Every outreach message and public post still needs human approval. The audit log records each action and any reason an application was held for review.

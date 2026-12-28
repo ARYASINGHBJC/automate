@@ -14,8 +14,8 @@ The reference repositories are cloned under `.research/` for local inspection. `
 
 - Manual searches against configured public Greenhouse, Ashby, and Lever company boards call their documented public endpoints. Results retain the source URL and posting details.
 - Ranking uses a small adapted MIT-licensed JobSync lexical/IDF scorer. It exposes title and skill matches and separately reports location evidence; sponsorship is never inferred from a missing mention.
-- Requests are bounded to three boards at a time. Workday, a16z/Sequoia directories, and Work at a Startup remain links/research targets, not live adapters.
+- Pull jobs processes four boards per batch. See README for live coverage and limits.
 
 ## Still needed for production
 
-No background 30-minute scan, email inbox connector, Gmail draft API, automatic application submission, recruiter lookup, or LinkedIn/X send integration is active. Vercel Schedules can invoke a worker, but it still needs authenticated per-user configuration, durable job state, and idempotent run history. Keep outreach as drafts until explicit review; only add auto-submit after hard-rule checks, verified form answers, a global pause, caps, and an audit trail exist.
+No background 30-minute scan, Gmail draft API, automatic application submission, recruiter lookup, or LinkedIn/X send integration is active. Vercel Schedules can invoke a worker, but it still needs authenticated per-user configuration, durable job state, and idempotent run history. Keep outreach as drafts until explicit review; only add auto-submit after hard-rule checks, verified form answers, a global pause, caps, and an audit trail exist.

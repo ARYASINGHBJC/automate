@@ -1,6 +1,6 @@
 # Applywise
 
-A job-search assistant designed to find roles, prepare applications from a verified profile, and use Gmail status messages to maintain a private tracker. Follow-up emails and social outreach stay drafts for the user to review. The current app supports manual Gmail status scans and configured public ATS-board searches. Scheduled scans, broad directory connectors, automatic browser form filling, and final application submission are not connected.
+A job-search assistant designed to find roles, prepare applications from a verified profile, and use Gmail status messages to maintain a private tracker. Follow-up emails and social outreach stay drafts for the user to review. The current app supports manual Gmail status scans and configured public ATS-board searches. Scheduled scans, automatic browser form filling, and final application submission are not connected.
 
 ## Run locally
 
@@ -43,14 +43,24 @@ The app uses Supabase Auth and row-level security for each user's private worksp
 - Flags terms from the description that do not appear in the supplied resume, so you can add evidence only when it is accurate.
 - Lets you edit drafts, download a plain-text application packet, and track review, applied, interview, and closed statuses.
 - Includes your named job-board directory and preferences for India compensation, locations, international countries, sponsorship, and a rule-bound auto-submit setting.
-- Manually scans employer Greenhouse, Ashby, and Lever boards that you configure, using public job endpoints. Results show title/skill relevance and location/sponsorship evidence separately.
+- Manually scans Greenhouse, Ashby, Lever, Workday, a16z and YC public listings, using public job endpoints. Results show title/skill relevance and location/sponsorship evidence separately.
 - Lets you add individual matches or all results to a saved apply queue, then open portals one at a time and record your confirmation after you submit.
 - Manually scans up to 100 recent Gmail job-related messages for application, interview, selection, offer, rejection, follow-up, recruiter, and possible-scam signals. It returns only derived status events; message bodies are not stored. The 30-day ghosting label and average rejection time are estimates based on matching company and role text.
 - Keeps email, LinkedIn, and X outreach as editable unsent drafts, plus a rotating daily DSA question and AI engineering concept.
-- Stores your auto-submit preference, but does not submit applications automatically. The 30-minute cloud schedule, Gmail inbox/draft connector, and LinkedIn/X account integrations are not connected yet.
+- Stores your auto-submit preference, but does not submit applications automatically. Gmail draft creation, and LinkedIn/X account integrations are not connected yet.
 
 Without Supabase configured, browser storage is local to the current device. Cross-device sync is available after you connect your own Supabase project. Gmail scans are manual and user-triggered; scheduled inbox scans, scheduled job discovery, broad aggregator connectors, LinkedIn/X account APIs, and automatic browser form submission remain future work. See [PRODUCT_SCOPE.md](PRODUCT_SCOPE.md) and [RESEARCH_FINDINGS.md](RESEARCH_FINDINGS.md) for architecture and reuse decisions.
 
 ## Deploy to Vercel
 
 Import this GitHub repository in Vercel. The framework is detected as Next.js; use the default build command (`npm run build`) and output settings. Add the optional AI environment variables before deploying to enable AI tailoring.
+
+
+## Manual discovery
+
+Select Discover > Pull jobs. A blank board list uses Stripe, OpenAI, Palantir, a16z and YC. Custom URLs in Preferences replace those defaults (one per line, up to 12). Direct role-title matches take priority, then location and fit. Counts are before filtering and deduplication. Up to 120 results are shown.
+
+- a16z searches the first two role phrases. YC reads the featured jobs at www.ycombinator.com/jobs, including when given www.workatastartup.com. These are partial public listings and can lack descriptions.
+- Workday accepts employer sites such as https://nvidia.wd5.myworkdayjobs.com/NVIDIAExternalCareerSite and requests the first 20 listings for the first role. HTTP 429 means the source limited requests. Retry later. Sequoia requires manual browsing.
+- Role search phrases go to a16z and Workday when selected. Skills and location ranking run on the app server. No application is submitted by a pull.
+- Run node scripts/check-discovery.mjs http://127.0.0.1:3000 against the running app to check live providers and mixed success/failure handling. Public source outages can fail this check.

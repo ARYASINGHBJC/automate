@@ -12,14 +12,14 @@ type PublicJob = {
   description: string;
   postedAt?: string;
   salary?: string;
-  board: "Greenhouse" | "Ashby" | "Lever";
+  board: "Greenhouse" | "Ashby" | "Lever" | "Workday" | "a16z" | "YC";
   fit: number;
   matched: string[];
   locationMatch: boolean;
   sponsorship: "Mentioned \u2014 verify details" | "Not stated";
 };
 
-type Board = { provider: "Greenhouse" | "Ashby" | "Lever"; token: string; name: string; eu?: boolean };
+type Board = { provider: "Greenhouse" | "Ashby" | "Lever" | "Workday" | "a16z" | "YC"; token: string; name: string; eu?: boolean; host?: string };
 
 const RX_SPONSOR = /visa sponsorship|sponsor(?:ship)? (?:is )?(?:available|provided|offered)|immigration sponsorship|work permit sponsorship|visa support/i;
 const RX_PAY = /(?:\u20b9|INR\s?)(?:\d[\d,.]*\s?[-\u2013\u2014]\s?)?(?:\d[\d,.]*)\s?(?:LPA|lakh|lakhs|per annum)|(?:USD|EUR|GBP|CAD|SGD)\s?\$?\s?\d[\d,.]*(?:\s?[-\u2013\u2014]\s?(?:USD|EUR|GBP|CAD|SGD)?\s?\$?\s?\d[\d,.]*)?(?:\s?per year|\s?\/\s?year|\s?annual)?|\$\s?\d[\d,.]*(?:\s?[-\u2013\u2014]\s?\$?\s?\d[\d,.]*)?(?:\s?per year|\s?\/\s?year)?/i;
@@ -31,13 +31,22 @@ function parseBoard(input: string): Board {
   let url: URL;
   try { url = new URL(value); } catch { throw new Error(`Invalid board URL: ${trimmed}`); }
   const parts = url.pathname.split("/").filter(Boolean);
+  if (url.hostname === "jobs.a16z.com") return {provider:"a16z", token:"jobs", name:"a16z"};
+  if (["www.workatastartup.com","www.ycombinator.com"].includes(url.hostname)) return {provider:"YC", token:"jobs", name:"YC public jobs"};
+  if (url.hostname === "jobs.sequoiacap.com") throw new Error("Open Sequoia manually from Discover. Its search requires a browser session.");
+  const tenant = url.hostname.match(/^([a-z0-9-]+)\.wd\d+\.myworkdayjobs\.com$/i);
+  if (tenant) {
+    const site = parts[/^[a-z]{2}-[a-z]{2}$/i.test(parts[0]) ? 1 : 0];
+    if (!site || !/^[a-z0-9_-]+$/i.test(site)) throw new Error("Include the Workday career site name.");
+    return {provider:"Workday", name:tenant[1], host:url.hostname, token:site};
+  }
   const slug = parts[0];
   if (!slug || !/^[a-z0-9_-]+$/i.test(slug)) throw new Error(`Could not read a board name from ${trimmed}`);
   if (url.hostname === "boards.greenhouse.io" || url.hostname === "job-boards.greenhouse.io") return { provider: "Greenhouse", token: slug, name: slug.replace(/[-_]/g, " ") };
   if (url.hostname === "jobs.ashbyhq.com") return { provider: "Ashby", token: slug, name: slug.replace(/[-_]/g, " ") };
   if (url.hostname === "jobs.lever.co" || url.hostname === "jobs.eu.lever.co") return { provider: "Lever", token: slug, name: slug.replace(/[-_]/g, " "), eu: url.hostname === "jobs.eu.lever.co" };
-  if (/myworkdayjobs\.com$/i.test(url.hostname)) throw new Error("Workday is on your source list, but these boards do not use the public Greenhouse/Ashby/Lever listings endpoint. Keep the posting link and apply through that employer page.");
-  throw new Error(`Unsupported public board: ${url.hostname}. Use a Greenhouse, Ashby, or Lever board URL.`);
+  if (url.hostname.endsWith(".myworkdayjobs.com")) throw new Error("Use the employer Workday URL including tenant, wd number and site name.");
+  throw new Error(`Unsupported public board: ${url.hostname}. See Preferences for supported sources.`);
 }
 
 function cleanHtml(value = "") { return value.replace(/<script[\s\S]*?<\/script>/gi, " ").replace(/<style[\s\S]*?<\/style>/gi, " ").replace(/<[^>]+>/g, " ").replace(/&nbsp;/gi, " ").replace(/&amp;/gi, "&").replace(/&lt;/gi, "<").replace(/&gt;/gi, ">").replace(/&#39;|&apos;/gi, "'").replace(/&quot;/gi, '"').replace(/\s+/g, " ").trim(); }
@@ -51,7 +60,66 @@ async function fetchJson(url: string) {
 
 function titleCase(value: string) { return value.replace(/[-_]/g, " ").replace(/\b\w/g, ch => ch.toUpperCase()); }
 
-async function fetchBoard(board: Board): Promise<PublicJob[]> {
+
+async function listings(url: string, body?: object) {
+  const response = await fetch(url, {
+    method: body ? "POST" : "GET", body: body ? JSON.stringify(body) : undefined,
+    headers: body ? {"Content-Type":"application/json", Accept:"application/json"} : {Accept:"text/html"},
+    cache:"no-store", signal: AbortSignal.timeout(12000), redirect:"error"
+  });
+  if (!response.ok) throw new Error("Source returned HTTP " + response.status);
+  return response;
+}
+
+function portfolioJob(board: Board, entry: any, url: string): PublicJob {
+  const description = cleanHtml(entry.description_html || (entry.skills || []).join(", "));
+  const date = entry.posted_at || entry.createdAt;
+  const pay = entry.salary_min ? [entry.salary_currency,entry.salary_min,"-",entry.salary_max,entry.salary_period].join(" ") : entry.salaryRange;
+  return {
+    board:board.provider, id:board.provider + ":" + (entry.id || entry.externalPath),
+    title:String(entry.title || "").trim(), company:entry.company_name || entry.companyName || titleCase(board.name),
+    location:entry.location || entry.locationsText || "", url, description,
+    salary:typeof pay === "string" ? pay : undefined,
+    postedAt: date && Number.isFinite(Date.parse(date)) ? new Date(date).toISOString() : undefined,
+    fit:0, matched:[], locationMatch:false, sponsorship:RX_SPONSOR.test(description) ? "Mentioned \u2014 verify details" : "Not stated"
+  };
+}
+
+async function fetchBoard(board: Board, term: string): Promise<PublicJob[]> {
+  if (board.provider === "Workday") {
+    const origin = "https://" + board.host;
+    const response = await listings(origin + "/wday/cxs/" + board.name + "/" + board.token + "/jobs",
+      {appliedFacets:{}, limit:20, offset:0, searchText:term});
+    const data = await response.json();
+    if (!Array.isArray(data.jobPostings)) throw new Error("Unexpected Workday response");
+    return data.jobPostings.map((job:any) => portfolioJob(board,job,origin + "/" + board.token + job.externalPath));
+  }
+  if (board.provider === "YC") {
+    const html = await (await listings("https://www.ycombinator.com/jobs")).text();
+    const page = html.match(/data-page="([^"]+)"/)?.[1];
+    const jobs = page && JSON.parse(page.replaceAll("&quot;", '"').replaceAll("&#39;", "'").replaceAll("&amp;", "&")).props?.jobPostings;
+    if (!Array.isArray(jobs)) throw new Error("YC public listings unavailable");
+    return jobs.map(job => portfolioJob(board,job,"https://www.ycombinator.com" + job.url));
+  }
+  if (board.provider === "a16z") {
+    const html = await (await listings("https://jobs.a16z.com/jobs?q=" + encodeURIComponent(term))).text();
+    // Read serialized public page data without evaluating scripts.
+    const chunks = Array.from(html.matchAll(/self\.__next_f\.push\(\[1,("(?:[^"\\]|\\.)*")\]\)/g), m => JSON.parse(m[1])).join("");
+    const start = chunks.indexOf('"initialData":{"jobs":');
+    if (start < 0) throw new Error("a16z listing format changed");
+    const payload = chunks.slice(start + '"initialData":{"jobs":'.length);
+    let depth = 0, quoted = false, end = -1;
+    for (let i=0; i<payload.length; i++) {
+      const c = payload[i];
+      if (quoted && c === "\\") { i++; continue; }
+      if (c === '"') quoted = !quoted;
+      if (quoted) continue;
+      if (c === "[") depth++;
+      if (c === "]" && --depth === 0) { end = i; break; }
+    }
+    if (end < 0) throw new Error("Incomplete a16z response");
+    return JSON.parse(payload.slice(0,end+1)).filter((j:any) => j.active !== false && j.apply_url).map((j:any) => portfolioJob(board,j,j.apply_url));
+  }
   if (board.provider === "Greenhouse") {
     const data = await fetchJson(`https://boards-api.greenhouse.io/v1/boards/${encodeURIComponent(board.token)}/jobs?content=true`);
     if (!Array.isArray(data.jobs)) throw new Error("Greenhouse returned an unexpected jobs response");
@@ -94,22 +162,43 @@ function list(value: unknown): string[] { return Array.isArray(value) ? value.fi
 export async function POST(request: Request) {
   try {
     const body = await request.json();
-    const boardInputs = Array.isArray(body.boards) ? body.boards.slice(0, 12) : [];
-    if (!boardInputs.length) return NextResponse.json({ error: "Add employer Greenhouse, Ashby, or Lever board URLs under Preferences first." }, { status: 400 });
-    const boards = boardInputs.map((item: unknown) => parseBoard(String(item)));
-    const settled: PromiseSettledResult<PublicJob[]>[] = [];
-    for (let i = 0; i < boards.length; i += 3) settled.push(...await Promise.allSettled(boards.slice(i, i + 3).map(fetchBoard)));
-    const jobs: PublicJob[] = []; const errors: { board: string; message: string }[] = [];
-    settled.forEach((result, index) => {
-      const board = boards[index];
-      if (result.status === "fulfilled") jobs.push(...result.value);
-      else errors.push({ board: `${board.provider}: ${board.name}`, message: result.reason instanceof Error ? result.reason.message : "Could not reach this board" });
-    });
     const roles = list(body.roles);
+    const inputs = [...new Set(list(body.boards).map(x => x.trim()))];
+    if (!inputs.length) inputs.push("jobs.a16z.com/jobs","www.ycombinator.com/jobs","boards.greenhouse.io/stripe","jobs.ashbyhq.com/openai","jobs.lever.co/palantir");
+    if (inputs.length > 12) return NextResponse.json({error:"Use up to 12 boards per pull."},{status:400});
+    const jobs: PublicJob[] = [];
+    const errors: {board:string; message:string}[] = [];
+    const sources: {board:string; count:number}[] = [];
+    const terms = roles.length ? roles.slice(0,2).map(r => r.trim().replace(/engineering$/i,"engineer").slice(0,80)) : [""];
+    for (let i=0; i<inputs.length; i+=4) {
+      await Promise.all(inputs.slice(i,i+4).map(async input => {
+        const label = input.split(/[?#]/)[0].slice(0,120);
+        try {
+          const board = parseBoard(input);
+          const queries = board.provider === "Workday" ? terms.slice(0,1) : board.provider === "a16z" ? terms : [""];
+          const results = await Promise.allSettled(queries.map(term => fetchBoard(board,term)));
+          let count = 0;
+          for (const result of results) {
+            if (result.status === "rejected") {
+              errors.push({board:label,message:result.reason.message});
+              continue;
+            }
+            const rows = result.value.filter(job => job.title && /^https:\/\//i.test(job.url));
+            jobs.push(...rows);
+            count += rows.length;
+          }
+          if (results.some(r => r.status === "fulfilled")) sources.push({board:label,count});
+        } catch (e) {
+          errors.push({board:label,message:e instanceof Error ? e.message : "Unavailable"});
+        }
+      }));
+    }
     const skills = list(body.skills);
     const locations = list(body.locations);
     const idf = buildIdf(jobs);
     const seen = new Set<string>();
+    const titles = roles.map(role => role.toLowerCase().trim().replace(/engineering$/, "engineer"));
+    const titleMatch = (job: PublicJob) => titles.some(title => job.title.toLowerCase().includes(title));
     const ranked = jobs.map(job => {
       const result = scoreJob(job, roles, skills, idf);
       return { ...job, fit: result.fit, matched: [...result.components.titleHits.map(term => `title: ${term}`), ...result.components.keywordHits.map(term => `skill: ${term}`)], locationMatch: locationMatches(job.location, locations) };
@@ -117,9 +206,9 @@ export async function POST(request: Request) {
       const components = { titleScore: 0, keywordScore: 0, locationMatch: job.locationMatch, titleHits: job.matched.filter(term => term.startsWith("title: ")).map(term => term.slice(7)), keywordHits: job.matched.filter(term => term.startsWith("skill: ")).map(term => term.slice(7)) };
       return (roles.length === 0 && skills.length === 0) || passesRelevanceFloor(components);
     }).filter(job => {
-      const key = job.url || job.id; if (seen.has(key)) return false; seen.add(key); return true;
-    }).sort((a, b) => b.fit - a.fit || Date.parse(b.postedAt || "") - Date.parse(a.postedAt || "")).slice(0, 120);
-    return NextResponse.json({ jobs: ranked, fetched: jobs.length, matched: ranked.length, errors, scannedAt: new Date().toISOString(), note: "Sponsorship is shown only when the posting mentions it. Confirm eligibility and pay on the employer’s page." });
+      const key = job.url.split("#")[0].replace(/\/application\/?$/, "").replace(/\/$/, ""); if (seen.has(key)) return false; seen.add(key); return true;
+    }).sort((a, b) => Number(titleMatch(b)) - Number(titleMatch(a)) || Number(b.locationMatch) - Number(a.locationMatch) || b.fit - a.fit || (Date.parse(b.postedAt || "") || 0) - (Date.parse(a.postedAt || "") || 0)).slice(0, 120);
+    return NextResponse.json({ jobs: ranked, sources, fetched: jobs.length, matched: ranked.length, errors, scannedAt: new Date().toISOString(), note: "Sponsorship is shown only when the posting mentions it. Confirm eligibility and pay on the employer’s page." });
   } catch (error) {
     return NextResponse.json({ error: error instanceof Error ? error.message : "Could not scan these boards." }, { status: 400 });
   }
