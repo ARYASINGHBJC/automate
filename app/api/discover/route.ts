@@ -12,14 +12,14 @@ type PublicJob = {
   description: string;
   postedAt?: string;
   salary?: string;
-  board: "Greenhouse" | "Ashby" | "Lever" | "Workday" | "a16z" | "YC";
+  board: string;
   fit: number;
   matched: string[];
-  locationMatch: boolean;
+  locationMatch?: boolean;
   sponsorship: "Mentioned \u2014 verify details" | "Not stated";
 };
 
-type Board = { provider: "Greenhouse" | "Ashby" | "Lever" | "Workday" | "a16z" | "YC"; token: string; name: string; eu?: boolean; host?: string };
+type Board = { provider: "Greenhouse" | "Ashby" | "Lever" | "Workday" | "a16z" | "YC"; token: string; name: string; eu?: boolean; tenant?: string; dc?: string; site?: string; sitePrefix?: string; host?: string };
 
 const RX_SPONSOR = /visa sponsorship|sponsor(?:ship)? (?:is )?(?:available|provided|offered)|immigration sponsorship|work permit sponsorship|visa support/i;
 const RX_PAY = /(?:\u20b9|INR\s?)(?:\d[\d,.]*\s?[-\u2013\u2014]\s?)?(?:\d[\d,.]*)\s?(?:LPA|lakh|lakhs|per annum)|(?:USD|EUR|GBP|CAD|SGD)\s?\$?\s?\d[\d,.]*(?:\s?[-\u2013\u2014]\s?(?:USD|EUR|GBP|CAD|SGD)?\s?\$?\s?\d[\d,.]*)?(?:\s?per year|\s?\/\s?year|\s?annual)?|\$\s?\d[\d,.]*(?:\s?[-\u2013\u2014]\s?\$?\s?\d[\d,.]*)?(?:\s?per year|\s?\/\s?year)?/i;
@@ -34,19 +34,34 @@ function parseBoard(input: string): Board {
   if (url.hostname === "jobs.a16z.com") return {provider:"a16z", token:"jobs", name:"a16z"};
   if (["www.workatastartup.com","www.ycombinator.com"].includes(url.hostname)) return {provider:"YC", token:"jobs", name:"YC public jobs"};
   if (url.hostname === "jobs.sequoiacap.com") throw new Error("Open Sequoia manually from Discover. Its search requires a browser session.");
-  const tenant = url.hostname.match(/^([a-z0-9-]+)\.wd\d+\.myworkdayjobs\.com$/i);
+  const tenant = url.hostname.match(/^([a-z0-9-]+)\.(wd\d+)\.myworkdayjobs\.com$/i);
   if (tenant) {
     const site = parts[/^[a-z]{2}-[a-z]{2}$/i.test(parts[0]) ? 1 : 0];
     if (!site || !/^[a-z0-9_-]+$/i.test(site)) throw new Error("Include the Workday career site name.");
-    return {provider:"Workday", name:tenant[1], host:url.hostname, token:site};
+    const localePath = /^[a-z]{2}-[a-z]{2}$/i.test(parts[0]);
+    return {
+      provider: "Workday",
+      name: titleCase(tenant[1]),
+      host: url.hostname,
+      token: site,
+      tenant: tenant[1],
+      dc: tenant[2],
+      site,
+      sitePrefix: parts.slice(0, localePath ? 2 : 1).join("/"),
+    };
   }
   const slug = parts[0];
   if (!slug || !/^[a-z0-9_-]+$/i.test(slug)) throw new Error(`Could not read a board name from ${trimmed}`);
   if (url.hostname === "boards.greenhouse.io" || url.hostname === "job-boards.greenhouse.io") return { provider: "Greenhouse", token: slug, name: slug.replace(/[-_]/g, " ") };
   if (url.hostname === "jobs.ashbyhq.com") return { provider: "Ashby", token: slug, name: slug.replace(/[-_]/g, " ") };
   if (url.hostname === "jobs.lever.co" || url.hostname === "jobs.eu.lever.co") return { provider: "Lever", token: slug, name: slug.replace(/[-_]/g, " "), eu: url.hostname === "jobs.eu.lever.co" };
-  if (url.hostname.endsWith(".myworkdayjobs.com")) throw new Error("Use the employer Workday URL including tenant, wd number and site name.");
-  throw new Error(`Unsupported public board: ${url.hostname}. See Preferences for supported sources.`);
+  const workdayMatch = url.hostname.match(/^([a-z0-9-]+)\.(wd\d+)\.myworkdayjobs\.com$/i);
+  if (workdayMatch && parts[0]) {
+    const localePath = /^[a-z]{2}-[a-z]{2}$/i.test(parts[0]);
+    const site = localePath ? parts[1] || "" : parts[0];
+    if (site) return { provider: "Workday", token: site, name: titleCase(workdayMatch[1]), tenant: workdayMatch[1], dc: workdayMatch[2], site, sitePrefix: parts.slice(0, localePath ? 2 : 1).join("/") };
+  }
+  throw new Error(`Unsupported public board: ${url.hostname}. Use a Greenhouse, Ashby, Lever, or standard Workday career-site URL.`);
 }
 
 function cleanHtml(value = "") { return value.replace(/<script[\s\S]*?<\/script>/gi, " ").replace(/<style[\s\S]*?<\/style>/gi, " ").replace(/<[^>]+>/g, " ").replace(/&nbsp;/gi, " ").replace(/&amp;/gi, "&").replace(/&lt;/gi, "<").replace(/&gt;/gi, ">").replace(/&#39;|&apos;/gi, "'").replace(/&quot;/gi, '"').replace(/\s+/g, " ").trim(); }
@@ -86,14 +101,7 @@ function portfolioJob(board: Board, entry: any, url: string): PublicJob {
 }
 
 async function fetchBoard(board: Board, term: string): Promise<PublicJob[]> {
-  if (board.provider === "Workday") {
-    const origin = "https://" + board.host;
-    const response = await listings(origin + "/wday/cxs/" + board.name + "/" + board.token + "/jobs",
-      {appliedFacets:{}, limit:20, offset:0, searchText:term});
-    const data = await response.json();
-    if (!Array.isArray(data.jobPostings)) throw new Error("Unexpected Workday response");
-    return data.jobPostings.map((job:any) => portfolioJob(board,job,origin + "/" + board.token + job.externalPath));
-  }
+  if (board.provider === "Workday") return fetchWorkdayBoard(board);
   if (board.provider === "YC") {
     const html = await (await listings("https://www.ycombinator.com/jobs")).text();
     const page = html.match(/data-page="([^"]+)"/)?.[1];
@@ -157,6 +165,94 @@ async function fetchBoard(board: Board, term: string): Promise<PublicJob[]> {
     return { id: `lever:${job.id}`, title, company: titleCase(board.name), location, url: String(job.hostedUrl || job.applyUrl || ""), description, postedAt, salary, board: "Lever", fit: 0, matched: [], locationMatch: false, sponsorship: RX_SPONSOR.test(description) ? "Mentioned \u2014 verify details" : "Not stated" };
   });
 }
+
+async function fetchWorkdayBoard(board: Board): Promise<PublicJob[]> {
+  const tenant = board.tenant!; const dc = board.dc!; const site = board.site!;
+  const base = `https://${tenant}.${dc}.myworkdayjobs.com`;
+  const endpoint = `${base}/wday/cxs/${tenant}/${site}/jobs`;
+  const jobs: PublicJob[] = [];
+  for (let offset = 0; offset < 400; offset += 20) {
+    const response = await fetch(endpoint, { method: "POST", signal: AbortSignal.timeout(12000), headers: { "Content-Type": "application/json", Accept: "application/json", "User-Agent": "Mozilla/5.0 Applywise/0.1" }, body: JSON.stringify({ appliedFacets: {}, limit: 20, offset, searchText: "" }), cache: "no-store" });
+    if (!response.ok) throw new Error(`Workday returned HTTP ${response.status}`);
+    const data = await response.json(); const rows = Array.isArray(data.jobPostings) ? data.jobPostings : [];
+    if (!rows.length) break;
+    jobs.push(...rows.map((job: any) => {
+      const title = String(job.title || "").trim(); const location = String(job.locationsText || "").trim(); const relative = String(job.externalPath || "");
+      const age = String(job.postedOn || "").match(/(\d+)\+?\s*day/i);
+      const postedAt = /today/i.test(String(job.postedOn)) ? new Date().toISOString() : age ? new Date(Date.now() - Number(age[1]) * 86400000).toISOString() : undefined;
+      return { id: `workday:${tenant}:${job.jobReqId || relative}`, title, company: titleCase(tenant), location, url: `${base}/${board.sitePrefix || site}${relative}`, description: String(job.bulletFields?.join(" ") || ""), postedAt, board: "Workday", fit: 0, matched: [], sponsorship: "Not stated" };
+    }).filter((job: PublicJob) => job.title && job.url));
+    if (offset + rows.length >= Number(data.total || 0)) break;
+  }
+  return jobs;
+}
+
+async function fetchConsiderBoard(config: { source: "a16z" | "Sequoia"; pageUrl: string; apiBase: string; boardId: string }): Promise<PublicJob[]> {
+  const page = await fetch(config.pageUrl, { signal: AbortSignal.timeout(12000), headers: { Accept: "text/html", "User-Agent": "Mozilla/5.0 Applywise/0.1" }, cache: "no-store" });
+  if (!page.ok) throw new Error(`${config.source} page returned HTTP ${page.status}`);
+  const html = await page.text();
+  const initial = html.match(/window\.serverInitialData\s*=\s*(\{[\s\S]*?\})\s*;\s*(?:\n|<)/);
+  if (!initial) throw new Error(`${config.source} listing interface changed; no supported public feed was found`);
+  let csrf = "";
+  try { csrf = String(JSON.parse(initial[1]).csrfToken || ""); } catch { /* provider markup changed */ }
+  if (!csrf) throw new Error(`${config.source} did not provide a public session token`);
+  const cookies = page.headers.getSetCookie?.().map(cookie => cookie.split(";", 1)[0]).join("; ") || "";
+  const jobs: PublicJob[] = [];
+  for (let from = 0; from < 1000; from += 100) {
+    const response = await fetch(`${config.apiBase}/api-boards/search-jobs`, { method: "POST", signal: AbortSignal.timeout(15000), headers: { "Content-Type": "application/json", Accept: "application/json", "User-Agent": "Mozilla/5.0 Applywise/0.1", Origin: config.apiBase, Referer: config.pageUrl, "X-CSRF-Token": csrf, ...(cookies ? { Cookie: cookies } : {}) }, body: JSON.stringify({ meta: { size: 100, from }, board: { id: config.boardId, isParent: true }, query: {}, grouped: false }), cache: "no-store" });
+    if (!response.ok) throw new Error(`${config.source} jobs API returned HTTP ${response.status}`);
+    const data = await response.json(); const rows = Array.isArray(data.jobs) ? data.jobs : [];
+    jobs.push(...rows.map((job: any) => {
+      const title = String(job.title || "").trim(); const description = cleanHtml(job.description || job.descriptionText || job.summary || "");
+      return { id: `${config.source}:${job.id || job.jobId || job.url}`, title, company: String(job.companyName || job.company?.name || "").trim(), location: Array.isArray(job.locations) ? job.locations.join(", ") : String(job.location || ""), url: String(job.url || job.applyUrl || ""), description, postedAt: job.timeStamp || job.postedAt, salary: String(job.compensation || description.match(RX_PAY)?.[0] || ""), board: config.source, fit: 0, matched: [], sponsorship: RX_SPONSOR.test(description) ? "Mentioned — verify details" : "Not stated" };
+    }).filter((job: PublicJob) => job.title && job.url));
+    if (!rows.length || from + rows.length >= Number(data.total || 0)) break;
+  }
+  return jobs;
+}
+
+function decodeEntities(value: string) { return value.replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'").replace(/&nbsp;/g, " ").trim(); }
+
+async function fetchA16z(roles: string[]): Promise<PublicJob[]> {
+  const queryTerms = [...new Set(["data engineer", "data engineering", "applied ai", "ai engineer", "machine learning", ...roles])].slice(0, 7);
+  const pages = await Promise.all(queryTerms.map(async term => {
+    const response = await fetch(`https://jobs.a16z.com/jobs?titlePrefix=${encodeURIComponent(term)}`, { signal: AbortSignal.timeout(15000), headers: { Accept: "text/html", "User-Agent": "Mozilla/5.0 Applywise/0.1" }, cache: "no-store" });
+    if (!response.ok) throw new Error(`a16z jobs returned HTTP ${response.status}`);
+    return response.text();
+  }));
+  const byUrl = new Map<string, PublicJob>();
+  for (const html of pages) for (const article of html.match(/<article\b[\s\S]*?<\/article>/gi) || []) {
+    const roleMatch = article.match(/<h2[^>]*>[\s\S]*?<a[^>]*href="(\/jobs\/[^" ]+)"[^>]*>([\s\S]*?)<\/a>/i);
+    if (!roleMatch) continue;
+    const company = decodeEntities(article.match(/<a[^>]*href="\/company\/[^" ]+"[^>]*>([^<]+)<\/a>/i)?.[1] || "Andreessen Horowitz portfolio company");
+    const title = decodeEntities(cleanHtml(roleMatch[2]));
+    const detailUrl = new URL(roleMatch[1], "https://jobs.a16z.com").toString();
+    const applyUrl = article.match(/<a[^>]*href="(https:\/\/[^" ]+)"[^>]*>\s*(?:<svg[\s\S]*?<\/svg>)?\s*Apply\s*<\/a>/i)?.[1] || detailUrl;
+    const payAndLocation = article.match(/<\/svg>\s*([^<]{2,100})<\/span><\/span><span[^>]*>\s*<span[^>]*>[^<]*<\/span>\s*<span>([^<]+)<\/span>/i);
+    const postedAt = article.match(/<time[^>]*dateTime="([^"]+)"/i)?.[1];
+    const location = decodeEntities(payAndLocation?.[2] || "");
+    const salary = decodeEntities(payAndLocation?.[1] || "");
+    byUrl.set(detailUrl, { id: `a16z:${detailUrl}`, title, company, location, url: decodeEntities(applyUrl), description: "", postedAt, salary, board: "a16z", fit: 0, matched: [], sponsorship: "Not stated" });
+  }
+  return [...byUrl.values()];
+}
+
+async function fetchYcBoard(roles: string[]): Promise<PublicJob[]> {
+  const base = "https://www.workatastartup.com";
+  const page = await fetch(`${base}/jobs`, { signal: AbortSignal.timeout(12000), headers: { Accept: "text/html", "User-Agent": "Mozilla/5.0 Applywise/0.1" }, cache: "no-store" });
+  if (!page.ok) throw new Error(`Work at a Startup returned HTTP ${page.status}`);
+  const html = await page.text(); const csrf = html.match(/name="csrf-token" content="([^"]+)"/)?.[1];
+  if (!csrf) throw new Error("Work at a Startup did not provide a public search token");
+  const queries = [...new Set(roles.length ? roles : ["data engineer", "applied AI"])].slice(0, 6);
+  const all: PublicJob[] = [];
+  for (const query of queries) {
+    const response = await fetch(`${base}/jobs/search?q=${encodeURIComponent(query)}&type=fulltime`, { signal: AbortSignal.timeout(12000), headers: { Accept: "application/json, text/plain, */*", "User-Agent": "Mozilla/5.0 Applywise/0.1", Referer: `${base}/jobs`, "X-Requested-With": "XMLHttpRequest", "X-CSRF-Token": csrf }, cache: "no-store" });
+    if (!response.ok) throw new Error(`Work at a Startup search returned HTTP ${response.status}`);
+    const data = await response.json();
+    all.push(...(Array.isArray(data.jobs) ? data.jobs : []).map((job: any) => ({ id: `yc:${job.id || job.jobId || job.applyUrl}`, title: String(job.title || "").trim(), company: String(job.companyName || "").trim(), location: String(job.location || ""), url: String(job.applyUrl || job.url || ""), description: cleanHtml(job.description || job.descriptionText || ""), postedAt: job.postedAt || job.createdAt, salary: String(job.compensation || job.salary || ""), board: "Work at a Startup", fit: 0, matched: [], sponsorship: RX_SPONSOR.test(String(job.description || "")) ? "Mentioned — verify details" : "Not stated" })).filter((job: PublicJob) => job.title && job.url));
+  }
+  return all;
+}
 function list(value: unknown): string[] { return Array.isArray(value) ? value.filter((item): item is string => typeof item === "string" && item.trim().length > 0) : []; }
 
 export async function POST(request: Request) {
@@ -169,12 +265,14 @@ export async function POST(request: Request) {
     const jobs: PublicJob[] = [];
     const errors: {board:string; message:string}[] = [];
     const sources: {board:string; count:number}[] = [];
+    const scannedProviders = new Set<string>();
     const terms = roles.length ? roles.slice(0,2).map(r => r.trim().replace(/engineering$/i,"engineer").slice(0,80)) : [""];
     for (let i=0; i<inputs.length; i+=4) {
       await Promise.all(inputs.slice(i,i+4).map(async input => {
         const label = input.split(/[?#]/)[0].slice(0,120);
         try {
           const board = parseBoard(input);
+          scannedProviders.add(board.provider);
           const queries = board.provider === "Workday" ? terms.slice(0,1) : board.provider === "a16z" ? terms : [""];
           const results = await Promise.allSettled(queries.map(term => fetchBoard(board,term)));
           let count = 0;
@@ -195,6 +293,16 @@ export async function POST(request: Request) {
     }
     const skills = list(body.skills);
     const locations = list(body.locations);
+    const sourceJobs = await Promise.allSettled([
+      scannedProviders.has("a16z") ? Promise.resolve([]) : fetchA16z(roles),
+      fetchConsiderBoard({ source: "Sequoia", pageUrl: "https://jobs.sequoiacap.com/jobs", apiBase: "https://jobs.sequoiacap.com", boardId: "sequoia-capital" }),
+      scannedProviders.has("YC") ? Promise.resolve([]) : fetchYcBoard(roles),
+    ]);
+    const sourceNames = ["a16z", "Sequoia", "Work at a Startup"];
+    sourceJobs.forEach((result, index) => {
+      if (result.status === "fulfilled") jobs.push(...result.value);
+      else errors.push({ board: sourceNames[index], message: result.reason instanceof Error ? result.reason.message : "Could not reach this public source" });
+    });
     const idf = buildIdf(jobs);
     const seen = new Set<string>();
     const titles = roles.map(role => role.toLowerCase().trim().replace(/engineering$/, "engineer"));
