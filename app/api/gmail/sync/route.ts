@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { gmailAccessToken } from "@/lib/gmail";
+import { searchGmailMessages } from "@/lib/gmail-search";
 
 export const runtime = "nodejs";
 
@@ -53,12 +54,10 @@ export async function GET(request: Request) {
   try {
     const { accessToken } = await gmailAccessToken(request);
     const base = "https://gmail.googleapis.com/gmail/v1/users/me";
-    const query = new URLSearchParams({ q: "newer_than:365d {application applied interview rejected rejection offer shortlisted recruiter hiring job opportunity}", maxResults: "100" });
-    const listingResponse = await fetch(`${base}/messages?${query}`, { headers: { Authorization: `Bearer ${accessToken}` }, signal: AbortSignal.timeout(15000), cache: "no-store" });
-    const listing = await listingResponse.json();
-    if (!listingResponse.ok) return NextResponse.json({ error: "Gmail search failed. Reconnect Gmail and grant read access if needed." }, { status: listingResponse.status });
+    const listing = await searchGmailMessages(accessToken);
+    if (!listing.ok) return NextResponse.json({ error: listing.error }, { status: listing.status });
 
-    const items = (listing.messages || []) as GmailItem[];
+    const items = listing.messages as GmailItem[];
     const events: Signal[] = [];
     for (let offset = 0; offset < items.length; offset += 8) {
       const batch = await Promise.all(items.slice(offset, offset + 8).map(async item => {
