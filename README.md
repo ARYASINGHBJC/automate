@@ -34,7 +34,9 @@ GOOGLE_CLIENT_ID=your_google_oauth_client_id
 GOOGLE_CLIENT_SECRET=your_google_oauth_client_secret
 ```
 
-The app uses Supabase Auth and row-level security for each user's private workspace. Gmail refresh tokens are encrypted server-side; Gmail access is limited to reading messages and creating drafts. Never put a Supabase service-role key in browser environment variables. Without Supabase configuration, the app stays in local browser mode.
+For Gmail sync, enable the Gmail API in the Google Cloud project, configure the OAuth consent screen for `https://www.googleapis.com/auth/gmail.readonly`, and configure its Supabase Google provider credentials and callback URL. Add test users if the OAuth app is still in testing. Sign in or use **Reconnect Gmail** in Integrations to grant the read-only access and save a refresh token.
+
+The app uses Supabase Auth and row-level security for each user's private workspace. Gmail refresh tokens are encrypted server-side, and Gmail OAuth requests only read-only mailbox access. Sync stores extracted status signals, never message bodies. The Gmail integration card checks whether a Gmail refresh token was saved separately from general Google sign-in and offers a reconnect action. Run the mocked Gmail checks with `npm run test:gmail`. Never put a Supabase service-role key in browser environment variables. Without Supabase configuration, the app stays in local browser mode.
 
 ## What the prototype does
 
