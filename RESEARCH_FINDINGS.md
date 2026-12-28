@@ -1,21 +1,17 @@
-# Existing projects reviewed
+# Job search and ATS research
 
-The reference repositories are cloned under `.research/` for local inspection. `.research/` is ignored by the Applywise repository, so their history and bulky source trees are not bundled into the app.
+## Public job discovery
 
-| Project | License and fit | Useful parts considered |
-| --- | --- | --- |
-| [Gsync/JobSync](https://github.com/Gsync/jobsync) | MIT; mature job tracker and public ATS discovery | Adapted its lexical ranking approach in `lib/discovery/rank.ts`, with the required MIT notice in `THIRD_PARTY_NOTICES.md`. Its full stack and daily Docker scheduler are not a drop-in Vercel deployment. |
-| [Simplify Summer 2027 Internships](https://github.com/SimplifyJobs/Summer2027-Internships) | Internship feed, aimed mostly at US/Canada internships; no clear repository license surfaced | Useful listing fields (company, title, location, posting/update dates, source, apply link). Not copied as a data source or code. |
-| [Agent Reach](https://github.com/Panniantong/Agent-Reach) | MIT Python CLI; research/discovery tools, not an application tracker | Public web search/read, GitHub, Reddit, LinkedIn public job pages, and X search are relevant later. Chinese-platform adapters are excluded. Its local browser/OpenCLI integrations do not fit Vercel serverless. |
-| [CareerOS](https://github.com/pahwajii/CareerOs) | Closest feature set; no clear OSS license surfaced | Product reference for master profile, application tracking, resume tailoring, inbox outreach, and ATS autofill. No code copied. |
-| [Open-apply](https://github.com/SpaceCorps/open-apply) | MIT; early CLI | Guardrail ideas: per-company cooldown, daily caps, audit trails, inbox triage. Not copied into submission behavior. |
+- **Shelf** (`ggambhirdev/shelf`, Apache-2.0) has working public-source adapters for a16z, Sequoia, Work at a Startup, Workday, Greenhouse, Ashby and Lever. Applywise adapts its public-source request patterns, pagination bounds and normalization; filters are full-time role-focused rather than internship-only. Attribution and license files are in `licenses/` and `THIRD_PARTY_NOTICES.md`.
+- **Live checks:** a16z serves rendered job cards with role, company, salary, location, posting time and apply URL. Sequoia exposes a public Consider search interface; it may reject server requests, which the UI reports per source. Work at a Startup exposes a public search endpoint for query terms, with only a subset visible without a WAAS account. Workday is employer-specific, so a career-site URL is required.
+- **Applywise trigger:** Discover → Pull jobs fetches the VC directories and any configured employer board URLs. It does not run on a timer. Workday, Greenhouse, Ashby and Lever need one employer board URL per line in Preferences.
 
-## What is implemented from the research
+## Application form automation
 
-- Manual searches against configured public Greenhouse, Ashby, and Lever company boards call their documented public endpoints. Results retain the source URL and posting details.
-- Ranking uses a small adapted MIT-licensed JobSync lexical/IDF scorer. It exposes title and skill matches and separately reports location evidence; sponsorship is never inferred from a missing mention.
-- Pull jobs processes four boards per batch. See README for live coverage and limits.
+- **JobRollo** (`Partth101/jobrollo`, MIT) uses a local browser, profile-grounded answers, a bounded observe/fill/verify loop, and stops at the submit step. Its Greenhouse, Ashby and Lever adapters are useful references. It does not implement Workday application support yet.
+- The Vercel app cannot use a user's local ATS login session or complete MFA/CAPTCHA. A local browser companion is the right next architecture for supported form fill. The current web queue only opens portals and records user-confirmed submissions; it does not fill or submit forms.
+- Auto-submit remains off in practice until the app has the user's resume and verified identity, work authorization, sponsorship, pay and screening answers. Unknown required answers must stop for user input. No CAPTCHA, MFA or bot-check bypass.
 
-## Still needed for production
+## Other references
 
-No background 30-minute scan, Gmail draft API, automatic application submission, recruiter lookup, or LinkedIn/X send integration is active. Vercel Schedules can invoke a worker, but it still needs authenticated per-user configuration, durable job state, and idempotent run history. Keep outreach as drafts until explicit review; only add auto-submit after hard-rule checks, verified form answers, a global pause, caps, and an audit trail exist.
+The previously reviewed JobSync ranking and user-provided internship listings remain documented in `THIRD_PARTY_NOTICES.md` and prior project history. Chinese-only Agent-Reach sources were excluded as requested.
