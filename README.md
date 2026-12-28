@@ -23,14 +23,18 @@ GROQ_MODEL=openai/gpt-oss-20b
 
 With `AI_PROVIDER=gemini`, Groq is used automatically only when Gemini returns a rate or quota limit response. Groq must be configured for fallback to work. Keys are read only by the server route and must not use a `NEXT_PUBLIC_` prefix. In Vercel, add the same variables under **Project → Settings → Environment Variables**, then redeploy.
 
-To enable sign-in and cross-device sync, create a Supabase project, run [`supabase/schema.sql`](supabase/schema.sql) in its SQL Editor, enable Google as an Auth provider, and add your app's origin to Supabase's allowed redirect URLs. Set these browser-safe values in `.env.local` and in Vercel:
+To enable sign-in and cross-device sync, create a Supabase project, enable Google as an Auth provider, and add your app's origin to Supabase's allowed redirect URLs. Apply database changes from `supabase/migrations/` using the Supabase GitHub integration or the CLI. Set these values in `.env.local` and Vercel:
 
 ```env
 NEXT_PUBLIC_SUPABASE_URL=https://your-project.supabase.co
 NEXT_PUBLIC_SUPABASE_ANON_KEY=your_public_anon_key
+SUPABASE_SERVICE_ROLE_KEY=your_server_only_service_role_key
+GMAIL_TOKEN_ENCRYPTION_KEY=base64_encoded_32_byte_key
+GOOGLE_CLIENT_ID=your_google_oauth_client_id
+GOOGLE_CLIENT_SECRET=your_google_oauth_client_secret
 ```
 
-The app uses Supabase Auth and row-level security for each user's private workspace. Do not put a Supabase service-role key in browser environment variables. Without Supabase configuration, the app stays in local browser mode.
+The app uses Supabase Auth and row-level security for each user's private workspace. Gmail refresh tokens are encrypted server-side; Gmail access is limited to reading messages and creating drafts. Never put a Supabase service-role key in browser environment variables. Without Supabase configuration, the app stays in local browser mode.
 
 ## What the prototype does
 
@@ -39,7 +43,7 @@ The app uses Supabase Auth and row-level security for each user's private worksp
 - Flags terms from the description that do not appear in the supplied resume, so you can add evidence only when it is accurate.
 - Lets you edit drafts, download a plain-text application packet, and track review, applied, interview, and closed statuses.
 - Includes your named job-board directory and preferences for India compensation, locations, international countries, sponsorship, and a rule-bound auto-submit setting.
-- Manually scans employer Greenhouse and Ashby boards that you configure, using public job endpoints. Results show title/skill relevance and location/sponsorship evidence separately.
+- Manually scans employer Greenhouse, Ashby, and Lever boards that you configure, using public job endpoints. Results show title/skill relevance and location/sponsorship evidence separately.
 - Lets you add individual matches or all results to a saved apply queue, then open portals one at a time and record your confirmation after you submit.
 - Keeps email, LinkedIn, and X outreach as editable unsent drafts, plus a rotating daily DSA question and AI engineering concept.
 - Stores your auto-submit preference, but does not submit applications automatically. The 30-minute cloud schedule, Gmail inbox/draft connector, and LinkedIn/X account integrations are not connected yet.

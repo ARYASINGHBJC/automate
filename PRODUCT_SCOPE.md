@@ -49,7 +49,7 @@ Add Supabase login/database and migrate the local profile and applications. Add 
 
 ### Phase 3 — real discovery
 
-Complete supported discovery adapters, add configured board URLs, deduplicate and rank results, and deploy the 30-minute Vercel Schedule. The current prototype can manually scan configured Greenhouse and Ashby boards. Add run history and stale-source errors. Expand a16z/Sequoia/Work at a Startup/Workday connectors only through stable, permitted interfaces.
+Complete supported discovery adapters, add configured board URLs, deduplicate and rank results, and deploy the 30-minute Vercel Schedule. The current prototype can manually scan configured Greenhouse, Ashby, and Lever boards. Add run history and stale-source errors. Expand a16z/Sequoia/Work at a Startup/Workday connectors only through stable, permitted interfaces.
 
 ### Phase 4 — authenticated applications
 
@@ -75,5 +75,6 @@ Generate recruiter/agency research notes and channel-specific drafts. Every emai
 - [Vercel Schedules limits and migration](https://vercel.com/changelog/vercel-cron-jobs-will-migrate-to-schedules)
 - [Greenhouse Job Board API](https://docs.greenhouse.io/job-board)
 - [Ashby Public Job Postings API](https://developers.ashbyhq.com/docs/public-job-posting-api)
+- [Lever Public Postings API](https://github.com/lever/postings-api/blob/master/README.md)
 - [Gmail API drafts](https://developers.google.com/workspace/gmail/api/guides/drafts)
 - [LinkedIn API access and permissions](https://learn.microsoft.com/en-us/linkedin/shared/authentication/getting-access)

@@ -12,7 +12,7 @@ The reference repositories are cloned under `.research/` for local inspection. `
 
 ## What is implemented from the research
 
-- Manual searches against configured public Greenhouse and Ashby company boards call their documented public endpoints. Results retain the source URL and posting details.
+- Manual searches against configured public Greenhouse, Ashby, and Lever company boards call their documented public endpoints. Results retain the source URL and posting details.
 - Ranking uses a small adapted MIT-licensed JobSync lexical/IDF scorer. It exposes title and skill matches and separately reports location evidence; sponsorship is never inferred from a missing mention.
 - Requests are bounded to three boards at a time. Workday, a16z/Sequoia directories, and Work at a Startup remain links/research targets, not live adapters.
 
