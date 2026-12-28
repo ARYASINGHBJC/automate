@@ -1,4 +1,4 @@
-﻿# Applywise — product plan
+# Applywise — product plan
 
 ## Product promise
 

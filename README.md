@@ -54,3 +54,13 @@ Without Supabase configured, browser storage is local to the current device. Cro
 ## Deploy to Vercel
 
 Import this GitHub repository in Vercel. The framework is detected as Next.js; use the default build command (`npm run build`) and output settings. Add the optional AI environment variables before deploying to enable AI tailoring.
+
+
+## Manual discovery
+
+Select Discover > Pull jobs. A blank board list uses Stripe, OpenAI, Palantir, a16z and YC. Custom URLs in Preferences replace those defaults (one per line, up to 12). Direct role-title matches take priority, then location and fit. Counts are before filtering and deduplication. Up to 120 results are shown.
+
+- a16z searches the first two role phrases. YC reads the featured jobs at www.ycombinator.com/jobs, including when given www.workatastartup.com. These are partial public listings and can lack descriptions.
+- Workday accepts employer sites such as https://nvidia.wd5.myworkdayjobs.com/NVIDIAExternalCareerSite and requests the first 20 listings for the first role. HTTP 429 means the source limited requests. Retry later. Sequoia requires manual browsing.
+- Role search phrases go to a16z and Workday when selected. Skills and location ranking run on the app server. No application is submitted by a pull.
+- Run node scripts/check-discovery.mjs http://127.0.0.1:3000 against the running app to check live providers and mixed success/failure handling. Public source outages can fail this check.

@@ -233,6 +233,7 @@ export default function HomePage() {
       const response = await fetch("/api/discover", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ boards, roles: preferences.roles.split(",").map(x => x.trim()).filter(Boolean), skills: preferences.skills.split(",").map(x => x.trim()).filter(Boolean), locations: `${preferences.indiaLocations}, ${preferences.countries}`.split(",").map(x => x.trim()).filter(Boolean) }) });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || "Search could not run.");
+      if (!result.sources?.length) throw new Error("No sources responded. Previous results retained. " + result.errors.map((e: {message:string}) => e.message).join(" \u00b7 "));
       setFoundJobs(result.jobs || []); setLastScanAt(result.scannedAt || new Date().toISOString());
       if (result.errors?.length) setDiscoveryError(result.errors.map((item: { board: string; message: string }) => `${item.board}: ${item.message}`).join(" · "));
     } catch (error) { setDiscoveryError(error instanceof Error ? error.message : "Search could not run."); }
