@@ -9,3 +9,7 @@ Permission is hereby granted, free of charge, to any person obtaining a copy of 
 The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
 
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+## ggambhirdev/shelf (Apache-2.0)
+
+The public-board connector approach for a16z, Sequoia, Work at a Startup and Workday is adapted from the Shelf project. Local changes: general job feeds rather than internship-only filters, Next.js server route adapters, role search, and Applywise's existing ranking. The complete Apache-2.0 license and upstream NOTICE are in [licenses/Shelf-Apache-2.0.txt](licenses/Shelf-Apache-2.0.txt) and [licenses/Shelf-NOTICE.txt](licenses/Shelf-NOTICE.txt). Source: https://github.com/ggambhirdev/shelf
